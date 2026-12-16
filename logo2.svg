@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
+  <!-- Тёмный фон (скруглённая иконка) -->
+  <rect width="500" height="500" rx="60" fill="#0E1015" />
+
+  <!-- Чистый геометрический контур буквы M (ушки — это верхние пики) -->
+  <path 
+    d="M 120 380 
+       L 120 130 
+       L 250 245 
+       L 380 130 
+       L 380 380" 
+    fill="none" 
+    stroke="#FFFFFF" 
+    stroke-width="22" 
+    stroke-linecap="round" 
+    stroke-linejoin="round" 
+  />
+
+  <!-- Довольные прищуренные глазки -->
+  <path 
+    d="M 174 282 Q 190 270 206 282" 
+    fill="none" 
+    stroke="#FFFFFF" 
+    stroke-width="14" 
+    stroke-linecap="round" 
+  />
+  <path 
+    d="M 294 282 Q 310 270 326 282" 
+    fill="none" 
+    stroke="#FFFFFF" 
+    stroke-width="14" 
+    stroke-linecap="round" 
+  />
+
+  <!-- Носик -->
+  <polygon 
+    points="240,308 260,308 250,320" 
+    fill="#FFFFFF" 
+    stroke="#FFFFFF" 
+    stroke-width="4" 
+    stroke-linejoin="round" 
+  />
+
+  <!-- Кошачья улыбка ":3" -->
+  <path 
+    d="M 230 334 Q 240 344 250 334 Q 260 344 270 334" 
+    fill="none" 
+    stroke="#FFFFFF" 
+    stroke-width="10" 
+    stroke-linecap="round" 
+    stroke-linejoin="round" 
+  />
+
+  <!-- Минималистичные усики -->
+  <!-- Левая сторона -->
+  <line x1="55" y1="304" x2="95" y2="310" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.85" />
+  <line x1="62" y1="334" x2="95" y2="326" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.85" />
+
+  <!-- Правая сторона -->
+  <line x1="445" y1="304" x2="405" y2="310" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.85" />
+  <line x1="438" y1="334" x2="405" y2="326" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.85" />
+</svg>

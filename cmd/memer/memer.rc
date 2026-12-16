@@ -1,0 +1,3 @@
+// Windows resource: the exe icon (window, taskbar, Explorer).
+// Build: windres -I assets cmd/memer/memer.rc -O coff -o cmd/memer/rsrc.syso
+1 ICON "memer.ico"

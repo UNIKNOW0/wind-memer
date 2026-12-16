@@ -1,0 +1,15 @@
+# Build artifacts
+/bin/
+/dist/
+/installer-out/
+*.exe
+*.syso
+*.log
+/memer
+
+# Dev screenshots and comparisons (not part of the app)
+/assets/ui-screenshot-*.png
+/assets/icon-candidates.png
+
+# Local temp folders
+/.tmp*/
