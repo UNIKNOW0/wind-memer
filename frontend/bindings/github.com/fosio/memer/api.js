@@ -86,6 +86,23 @@ export function EditFile(id, displayName, filename, rating, tags) {
 }
 
 /**
+ * EditFileUnique is EditFile for the filter window: when the new real file
+ * name is taken, 1, 2, ... is appended to the base name before the extension
+ * instead of failing the rename. Returns the file with the actual name.
+ * @param {number} id
+ * @param {string} displayName
+ * @param {string} filename
+ * @param {number} rating
+ * @param {string[]} tags
+ * @returns {$CancellablePromise<$models.FileDTO>}
+ */
+export function EditFileUnique(id, displayName, filename, rating, tags) {
+    return $Call.ByID(3210071637, id, displayName, filename, rating, tags).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * FileInfo returns one file plus its tags.
  * @param {number} id
  * @returns {$CancellablePromise<$models.FileInfo>}
@@ -93,6 +110,19 @@ export function EditFile(id, displayName, filename, rating, tags) {
 export function FileInfo(id) {
     return $Call.ByID(2993551710, id).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType3($result);
+    }));
+}
+
+/**
+ * FilterQueue returns new media that were not filtered yet: no rating, no
+ * tags and no custom display name. Newest first. The filter window walks this
+ * list.
+ * @param {number} limit
+ * @returns {$CancellablePromise<$models.FileDTO[]>}
+ */
+export function FilterQueue(limit) {
+    return $Call.ByID(2032502445, limit).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType4($result);
     }));
 }
 
@@ -120,7 +150,7 @@ export function Fonts() {
  */
 export function ListFiles(query, ratingFirst, sort, sortReverse, limit, offset) {
     return $Call.ByID(2848985103, query, ratingFirst, sort, sortReverse, limit, offset).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType5($result);
     }));
 }
 
@@ -180,7 +210,7 @@ export function Rescan() {
  */
 export function SaveSettings(s) {
     return $Call.ByID(1122594792, s).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -200,7 +230,7 @@ export function SetRating(id, rating) {
  */
 export function Settings() {
     return $Call.ByID(4041208757).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -212,7 +242,7 @@ export function Settings() {
  */
 export function SuggestTags(prefix, limit) {
     return $Call.ByID(3603041755, prefix, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType8($result);
     }));
 }
 
@@ -230,7 +260,7 @@ export function SystemTheme() {
  */
 export function Tags() {
     return $Call.ByID(1641896113).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType8($result);
     }));
 }
 
@@ -239,7 +269,8 @@ const $$createType0 = $models.AppInfo.createFrom;
 const $$createType1 = $Create.Array($Create.Any);
 const $$createType2 = $models.FileDTO.createFrom;
 const $$createType3 = $models.FileInfo.createFrom;
-const $$createType4 = $models.ListResponse.createFrom;
-const $$createType5 = $models.SettingsDTO.createFrom;
-const $$createType6 = $models.TagCount.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType4 = $Create.Array($$createType2);
+const $$createType5 = $models.ListResponse.createFrom;
+const $$createType6 = $models.SettingsDTO.createFrom;
+const $$createType7 = $models.TagCount.createFrom;
+const $$createType8 = $Create.Array($$createType7);

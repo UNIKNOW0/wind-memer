@@ -93,6 +93,7 @@ type FileDTO struct {
 	Path        string  `json:"path"`
 	Filename    string  `json:"filename"`
 	DisplayName string  `json:"displayName"`
+	CustomName  string  `json:"customName"` // display_name only; empty when it falls back to the file name
 	Name        string  `json:"name"`
 	MediaType   string  `json:"mediaType"`
 	Width       int     `json:"width"`
@@ -147,8 +148,10 @@ type AppInfo struct {
 
 func toDTO(f db.File, be *backend.Backend) FileDTO {
 	name := f.Filename
+	custom := ""
 	if f.DisplayName != nil && *f.DisplayName != "" {
 		name = *f.DisplayName
+		custom = name
 	}
 	thumb := ""
 	if f.MediaType != db.MediaAudio {
@@ -159,6 +162,7 @@ func toDTO(f db.File, be *backend.Backend) FileDTO {
 		Path:        f.FilePath,
 		Filename:    f.Filename,
 		DisplayName: name,
+		CustomName:  custom,
 		Name:        name,
 		MediaType:   f.MediaType,
 		Width:       f.Width,
@@ -222,6 +226,33 @@ func (a *Api) EditFile(id int64, displayName, filename string, rating int, tags 
 		return FileDTO{}, err
 	}
 	return toDTO(f, a.be), nil
+}
+
+// EditFileUnique is EditFile for the filter window: when the new real file
+// name is taken, 1, 2, ... is appended to the base name before the extension
+// instead of failing the rename. Returns the file with the actual name.
+func (a *Api) EditFileUnique(id int64, displayName, filename string, rating int, tags []string) (FileDTO, error) {
+	f, err := a.be.ApplyEditUnique(id, displayName, filename, rating, tags)
+	if err != nil {
+		return FileDTO{}, err
+	}
+	return toDTO(f, a.be), nil
+}
+
+// FilterQueue returns new media that were not filtered yet: no rating, no
+// tags and no custom display name. Newest first. The filter window walks this
+// list.
+func (a *Api) FilterQueue(limit int) ([]FileDTO, error) {
+	rows, err := a.be.DB.FilterQueue(limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FileDTO, 0, len(rows))
+	for _, f := range rows {
+		out = append(out, toDTO(f, a.be))
+	}
+	a.be.Log.Debug("api: filter queue", "got", len(out))
+	return out, nil
 }
 
 // Tags returns all tags with file counts (for the tag panel).

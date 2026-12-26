@@ -925,3 +925,31 @@ the WebView2 memory-API docs:
   last_copied_at; sort by name → first card id1, second click → reverse
   class + first card id6, config sort=2 sort_reverse=true. go test/vet
   green; dist and installer rebuilt.
+- 2026-12-27 (owner feedback 4, filter window): digits pressed in the search
+  box are typed into the query again (rating keys moved below the typing
+  guard; applyRating still works when the search box is not focused). New
+  funnel button right of the folder button opens the `Фильтрация новых`
+  overlay: `Api.FilterQueue` lists files with rating 0, no tags and no display
+  name (newest first). Layout per the owner's mockup: `название` top-left,
+  `оценка` top-right, `медиа` bottom-left, `тэги` bottom-right; grey sector
+  numbers 1–4 sit in the inner corner of each zone and grow for the active
+  one. Tab/Shift+Tab cycle sectors 1 names, 2 rating, 3 tags, 4 media
+  switching (←/→). Names: display name input + filename input + checkbox
+  `менять название и у файла` (Ctrl+R); filename is read-only until the
+  checkbox is on and mirrors `<display>.<ext>`; `Api.EditFileUnique` renames
+  with auto suffix 1,2,… before the extension (`RenameOnDiskUnique`; old
+  `EditFile` still refuses taken names); note shows the used name. Tags:
+  `SuggestTags` with ↑↓, Enter attaches the picked suggestion or creates the
+  typed tag; attached draft tags listed below in a smaller font; click or
+  Backspace on empty input removes. Rating zone: click, digits 1–9/0, ←/→,
+  Backspace clears. Media zone previews img/video/audio; ←/→ switch after
+  saving the current draft. Esc / ✕ / `Готово` save and close; `Сохранить`
+  saves in place. `FileDTO` gains `customName` (real display_name, no
+  fallback) so untouched files keep an empty name field. New tests:
+  `TestFilterQueueOnlyUntouched`, `TestRenameOnDiskUnique`,
+  `TestApplyEditUniqueName` — green. CDP run on .tmp5: queue 5 of 7 (rated and
+  tagged excluded), Tab → rating → digit 5, tags `кот`/`новый` attached,
+  switching saved rating 5 + 2 tags, collision rename display `taken` →
+  taken2.png with note, Esc closed and reloaded, digit in focused search not
+  prevented (typed into the query). Docs and the help tab updated; dist and
+  installer rebuilt.

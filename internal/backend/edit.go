@@ -48,6 +48,17 @@ func RenameOnDisk(oldPath, newName string) (string, error) {
 // changed), then one DB transaction for display name, rating, tags and path.
 // Returns the fresh DB row.
 func (b *Backend) ApplyEdit(id int64, display, filename string, rating int, tags []string) (db.File, error) {
+	return b.applyEdit(id, display, filename, rating, tags, false)
+}
+
+// ApplyEditUnique is ApplyEdit for the filter window: when the target file
+// name is already taken, "1", "2", ... is appended to the base name before
+// the extension instead of failing the rename.
+func (b *Backend) ApplyEditUnique(id int64, display, filename string, rating int, tags []string) (db.File, error) {
+	return b.applyEdit(id, display, filename, rating, tags, true)
+}
+
+func (b *Backend) applyEdit(id int64, display, filename string, rating int, tags []string, unique bool) (db.File, error) {
 	f, err := b.DB.GetFileByID(id)
 	if err != nil {
 		return db.File{}, err
@@ -62,7 +73,11 @@ func (b *Backend) ApplyEdit(id int64, display, filename string, rating int, tags
 
 	newPath := ""
 	if safe != f.Filename {
-		p, err := RenameOnDisk(f.FilePath, safe)
+		rename := RenameOnDisk
+		if unique {
+			rename = RenameOnDiskUnique
+		}
+		p, err := rename(f.FilePath, safe)
 		if err != nil {
 			return f, err
 		}
@@ -73,4 +88,29 @@ func (b *Backend) ApplyEdit(id int64, display, filename string, rating int, tags
 		return f, err
 	}
 	return b.DB.GetFileByID(f.ID)
+}
+
+// RenameOnDiskUnique renames a file in its folder. If the target name is
+// taken by another file, it tries name1, name2, ... (the number goes before
+// the extension) until the name is free. Returns the path of the file that
+// was actually renamed.
+func RenameOnDiskUnique(oldPath, newName string) (string, error) {
+	dir := filepath.Dir(oldPath)
+	newName = filepath.Base(newName)
+	if oldPath == filepath.Join(dir, newName) {
+		return oldPath, nil
+	}
+	if !strings.EqualFold(oldPath, filepath.Join(dir, newName)) {
+		ext := filepath.Ext(newName)
+		stem := strings.TrimSuffix(newName, ext)
+		candidate := newName
+		for i := 1; ; i++ {
+			if _, err := os.Stat(filepath.Join(dir, candidate)); os.IsNotExist(err) {
+				break
+			}
+			candidate = fmt.Sprintf("%s%d%s", stem, i, ext)
+		}
+		newName = candidate
+	}
+	return RenameOnDisk(oldPath, newName)
 }

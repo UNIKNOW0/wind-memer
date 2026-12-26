@@ -92,6 +92,14 @@ export class FileDTO {
              */
             this["displayName"] = "";
         }
+        if (!("customName" in $$source)) {
+            /**
+             * display_name only; empty when it falls back to the file name
+             * @member
+             * @type {string}
+             */
+            this["customName"] = "";
+        }
         if (!("name" in $$source)) {
             /**
              * @member

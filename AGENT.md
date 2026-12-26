@@ -346,6 +346,42 @@ restart.
   (`MemoryUsageTargetLevel`), and back to Normal when shown (R8). The watcher
   keeps running.
 
+### 7.8 Filter window (new media)
+
+The funnel button right of the folder button opens the `Фильтрация новых`
+overlay. It walks `Api.FilterQueue`: files with rating 0, no tags and no custom
+display name (new and not filtered yet), newest first. The header shows
+`N / total`.
+
+Layout (owner's mockup): four zones, each with a quiet grey sector number in
+its inner corner; the active zone's number is bigger and clearer.
+
+1. `название` (top-left): `название для мемера` (display name), `название
+   файла` (real filename), and the checkbox `менять название и у файла`.
+   The filename field is read-only until the checkbox is on; then typing the
+   display name mirrors `<display>.<original ext>` into the filename (it stays
+   editable directly too). `Ctrl+R` toggles the checkbox from the keyboard. On
+   save the backend renames the file; when the target name is taken by another
+   file, `1`, `2`, ... is appended to the base name before the extension
+   (`ApplyEditUnique`/`RenameOnDiskUnique`) and the used name is shown in the
+   note. The old F2 dialog still refuses taken names.
+2. `оценка` (top-right): digits 1–10; click, type `1`–`9`/`0`, or `←`/`→` to
+   change; `Backspace`/`Delete` clears. Clicking the selected digit clears it.
+3. `тэги` (bottom-right): search/new-tag input on top. Typing asks
+   `Api.SuggestTags`; `↑`/`↓` pick a suggestion, `Enter` attaches the picked
+   tag or creates the typed one. Attached tags (the draft of this window) are
+   listed below in a smaller font; a click or Backspace on an empty input
+   removes one. Tags are saved together with the media on switch / close /
+   `Сохранить`.
+4. `медиа` (bottom-left, red in the mockup): preview of the current media
+   (img/video/audio); `←`/`→` switch to the previous/next queue item (the
+   current edits are saved first).
+
+`Tab` / `Shift+Tab` cycle the sectors 1 → 2 → 3 → 4 → 1. `Esc`, ✕ or `Готово`
+saves the current media and closes; `Сохранить` saves without closing. In the
+main window `1`–`9`/`0` rating keys do NOT fire while the search box is
+focused: digits there are part of the search query.
+
 ## 8. Search and filtering
 
 * Space separates conditions, logic is AND.
@@ -367,10 +403,11 @@ restart.
 Rating is 0–10, 0 means no rating.
 
 * `1`–`9` on a card set rating 1–9; `0` sets rating 10. The update is written to
-  SQLite right away. Rating digits work also while the search box is focused
-  (physical key via `e.code` or `e.key`), and the digit is not typed into the
-  search. Modifier combos use physical key positions (`KeyC`, `KeyF`, `KeyB`,
-  `Slash`), so Ctrl+C / Ctrl+F / Ctrl+B / `/` work on any keyboard layout.
+  SQLite right away. Rating digits only work while the search box is NOT
+  focused: digits typed in the search box are part of the query. In the filter
+  window digits set the rating in its `оценка` sector. Modifier combos use
+  physical key positions (`KeyC`, `KeyF`, `KeyB`, `Slash`), so Ctrl+C / Ctrl+F /
+  Ctrl+B / `/` work on any keyboard layout.
 * **No layout shift:** the card does not jump. The badge updates in place. The
   grid re-sorts only on next window show, `F5`, or search change.
 * **Auto-advance:** after a rating key the focus moves to the next card (cycle).

@@ -38,6 +38,7 @@ const els = {
   btnClose: $("btn-close"),
   btnTags: $("btn-tags"),
   btnRoots: $("btn-roots"),
+  btnFilter: $("btn-filter"),
   tagPanel: $("tag-panel"),
 };
 
@@ -1203,6 +1204,10 @@ function isSlashKey(e) {
 }
 
 function onKeyDown(e) {
+  if (filterWin.open) {
+    onFilterKeyDown(e);
+    return;
+  }
   if (viewer.open) {
     if (e.key === "Escape" || e.key === "Enter") {
       e.preventDefault();
@@ -1312,17 +1317,6 @@ function onKeyDown(e) {
     return;
   }
 
-  // Rating digits work also while the search box is focused; auto-advance
-  // then moves the selection to the next card.
-  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-    const digit = ratingDigit(e);
-    if (digit > 0) {
-      e.preventDefault();
-      applyRating(digit);
-      return;
-    }
-  }
-
   if (typing) {
     // Space copies the selected media while the search box is empty or its
     // text is selected; otherwise it is a normal space in the query.
@@ -1341,6 +1335,17 @@ function onKeyDown(e) {
     els.search.focus();
     els.search.select();
     return;
+  }
+
+  // Rating digits work when the search box is not focused (digits typed into
+  // the search box stay part of the query). Auto-advance moves the selection.
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    const digit = ratingDigit(e);
+    if (digit > 0) {
+      e.preventDefault();
+      applyRating(digit);
+      return;
+    }
   }
 
   switch (e.key) {
@@ -1795,12 +1800,13 @@ function openSettings() {
     ["Ctrl + F", "перейти к строке поиска"],
     ["Enter", "открыть просмотрщик; Enter или Esc — закрыть"],
     ["← / → в просмотрщике", "предыдущее / следующее медиа"],
-    ["1–9, 0", "оценка 1–10 (автопереход — в настройках)"],
+    ["1–9, 0", "оценка 1–10, когда поиск не в фокусе (автопереход — в настройках)"],
     ["F2", "редактирование медиа"],
     ["Ctrl + B или F9", "панель тэгов"],
     ["F5", "пересканировать папки"],
     ["Esc", "закрыть окно или панель; иначе скрыть в трей"],
     ["Ctrl + Alt + M", "показать / скрыть окно (бинду меняется в настройках)"],
+    ["Кнопка-воронка", "фильтрация новых медиа: Tab — сектора 1–4 (название, оценка, тэги, медиа)"],
   ];
   for (const [key, desc] of helpRows) {
     const row = document.createElement("div");
@@ -1849,6 +1855,665 @@ function openSettings() {
   markThemes();
 }
 
+// ---------- filter window: new media that is not filtered yet ----------
+//
+// Layout follows the owner's mockup: left column = names (top) + media
+// (bottom); right column = rating (top) + tags (bottom). Tab cycles the four
+// sectors: 1 names, 2 rating, 3 tags, 4 media switching. The sector number is
+// drawn in the inner corner of its zone; the active one is bigger.
+
+const filterWin = {
+  open: false,
+  queue: [],
+  index: 0,
+  sector: 1,
+  item: null,
+  tags: [],
+  displayName: "",
+  filename: "",
+  origFilename: "",
+  renameFile: false,
+  rating: 0,
+  suggestions: [],
+  suggIndex: -1,
+  busy: false,
+  rendered: false,
+  refs: {},
+};
+let fwSuggestTimer = 0;
+let fwSuggestSeq = 0;
+
+function fwEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function fwExt() {
+  const m = /\.[^.]+$/.exec(filterWin.origFilename || "");
+  return m ? m[0] : "";
+}
+
+function fwSanitizeBase(name) {
+  return String(name || "")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/, "");
+}
+
+function fwFilenameFromDisplay() {
+  const ext = fwExt();
+  const base = fwSanitizeBase(filterWin.displayName);
+  if (!base) return filterWin.origFilename;
+  if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) return base;
+  return base + ext;
+}
+
+function fwNote(text) {
+  if (filterWin.refs.note) filterWin.refs.note.textContent = text || "";
+}
+
+function fwUpdateHint() {
+  const r = filterWin.refs;
+  if (!r || !r.hint) return;
+  const s = filterWin.sector;
+  r.hint.textContent =
+    s === 1 ? "Tab → оценка · Ctrl+R — менять название и у файла"
+    : s === 2 ? "1–9, 0 — оценка · ← → — изменить · Tab → тэги"
+    : s === 3 ? "↑ ↓ — из списка · Enter — добавить тэг · Tab → медиа"
+    : "← → — переключить медиа · Tab → название";
+}
+
+async function openFilterWindow() {
+  let queue = [];
+  try {
+    queue = (await Api.FilterQueue(500)) || [];
+  } catch (err) {
+    console.error("filter queue:", err);
+  }
+  filterWin.queue = queue;
+  filterWin.index = 0;
+  filterWin.sector = 1;
+  filterWin.item = null;
+  filterWin.busy = false;
+  filterWin.rendered = false;
+  filterWin.refs = {};
+  filterWin.open = true;
+  if (queue.length === 0) {
+    fwShowEmpty();
+    return;
+  }
+  await fwLoadCurrent();
+}
+
+function fwShowEmpty() {
+  const panel = fwEl("div", "panel filter-panel fw-empty");
+  const head = fwEl("div", "fw-head");
+  head.appendChild(fwEl("div", "fw-head-title", "Фильтрация новых"));
+  const closeBtn = fwEl("button", "fw-close");
+  closeBtn.type = "button";
+  closeBtn.title = "Закрыть (Esc)";
+  closeBtn.appendChild(fwEl("i", "ti-x"));
+  closeBtn.addEventListener("click", fwClose);
+  head.appendChild(closeBtn);
+  panel.appendChild(head);
+  panel.appendChild(fwEl("div", "fw-empty-text", "Новых медиа нет — всё разобрано."));
+  openOverlay(panel);
+  filterWin.refs = { panel };
+}
+
+async function fwLoadCurrent() {
+  const entry = filterWin.queue[filterWin.index];
+  if (!entry) {
+    fwShowEmpty();
+    return;
+  }
+  let info;
+  try {
+    info = await Api.FileInfo(entry.id);
+  } catch (err) {
+    console.error("filter info:", err);
+    return;
+  }
+  filterWin.item = info.file;
+  filterWin.tags = (info.tags || []).slice();
+  filterWin.displayName = info.file.customName || "";
+  filterWin.filename = info.file.filename;
+  filterWin.origFilename = info.file.filename;
+  filterWin.renameFile = false;
+  filterWin.rating = info.file.rating || 0;
+  filterWin.suggestions = [];
+  filterWin.suggIndex = -1;
+  fwBuild();
+}
+
+function fwToggleRename() {
+  const r = filterWin.refs;
+  filterWin.renameFile = !filterWin.renameFile;
+  if (filterWin.renameFile) {
+    filterWin.filename = fwFilenameFromDisplay();
+  } else {
+    filterWin.filename = filterWin.origFilename;
+  }
+  if (r.filename) {
+    r.filename.value = filterWin.filename;
+    r.filename.readOnly = !filterWin.renameFile;
+  }
+  if (r.renameCbx) r.renameCbx.classList.toggle("on", filterWin.renameFile);
+  fwNote("");
+}
+
+function fwSetRating(n) {
+  n = Math.max(0, Math.min(10, n));
+  filterWin.rating = n;
+  const r = filterWin.refs;
+  if (r.rateBtns) r.rateBtns.forEach((b, i) => b.classList.toggle("sel", i + 1 === n));
+}
+
+function fwSetSector(n, opts = {}) {
+  const r = filterWin.refs;
+  if (!filterWin.open || !r || !r.zones) return;
+  filterWin.sector = n;
+  for (let i = 1; i <= 4; i++) {
+    const z = r.zones[i];
+    if (z) z.classList.toggle("active", i === n);
+  }
+  if (opts.keepFocus) {
+    fwUpdateHint();
+    return;
+  }
+  if (n === 1) {
+    r.display.focus();
+    if (opts.viaTab) r.display.select();
+  } else if (n === 3) {
+    r.tagInput.focus();
+    if (opts.viaTab) r.tagInput.select();
+    fwFetchSuggest(r.tagInput.value.trim());
+  } else {
+    const ae = document.activeElement;
+    if (ae && ae !== document.body) ae.blur();
+  }
+  fwUpdateHint();
+}
+
+function fwRenderAttached() {
+  const r = filterWin.refs;
+  if (!r || !r.attached) return;
+  r.attached.innerHTML = "";
+  for (const name of filterWin.tags) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "fw-tag";
+    b.title = "Убрать тэг";
+    b.textContent = "#" + name + " ×";
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fwRemoveTag(name);
+    });
+    r.attached.appendChild(b);
+  }
+}
+
+function fwAddTag(name) {
+  const t = String(name || "").trim().replace(/\s+/g, " ");
+  if (!t) return;
+  const has = filterWin.tags.some((x) => x.toLowerCase() === t.toLowerCase());
+  if (!has) filterWin.tags.push(t);
+  const r = filterWin.refs;
+  if (r.tagInput) r.tagInput.value = "";
+  filterWin.suggestions = [];
+  filterWin.suggIndex = -1;
+  fwRenderAttached();
+  fwHideSuggest();
+  fwNote("");
+}
+
+function fwRemoveTag(name) {
+  filterWin.tags = filterWin.tags.filter((x) => x !== name);
+  fwRenderAttached();
+}
+
+function fwHideSuggest() {
+  const r = filterWin.refs;
+  if (r && r.suggBox) {
+    r.suggBox.hidden = true;
+    r.suggBox.innerHTML = "";
+  }
+  filterWin.suggIndex = -1;
+}
+
+function fwRenderSuggest() {
+  const r = filterWin.refs;
+  if (!r || !r.suggBox) return;
+  const box = r.suggBox;
+  box.innerHTML = "";
+  if (!filterWin.open || filterWin.sector !== 3 || filterWin.suggestions.length === 0) {
+    box.hidden = true;
+    return;
+  }
+  filterWin.suggestions.forEach((t, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "suggest-item" + (i === filterWin.suggIndex ? " sel" : "");
+    b.textContent = "#" + t.name + " (" + t.count + ")";
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      fwAddTag(t.name);
+    });
+    box.appendChild(b);
+  });
+  box.hidden = false;
+}
+
+function fwFetchSuggest(prefix) {
+  clearTimeout(fwSuggestTimer);
+  fwSuggestTimer = setTimeout(async () => {
+    const seq = ++fwSuggestSeq;
+    let items = [];
+    try {
+      items = (await Api.SuggestTags(prefix, 15)) || [];
+    } catch (err) {
+      console.error("filter suggest:", err);
+    }
+    if (seq !== fwSuggestSeq || !filterWin.open || filterWin.sector !== 3) return;
+    filterWin.suggestions = items;
+    if (filterWin.suggIndex >= items.length) filterWin.suggIndex = -1;
+    fwRenderSuggest();
+  }, 100);
+}
+
+function fwBuild() {
+  const f = filterWin.item;
+  const animate = !filterWin.rendered;
+  filterWin.rendered = true;
+
+  const panel = document.createElement("div");
+  panel.className = "panel filter-panel";
+  if (!animate) panel.style.animation = "none";
+
+  const head = fwEl("div", "fw-head");
+  head.appendChild(fwEl("div", "fw-head-title", "Фильтрация новых"));
+  head.appendChild(fwEl("div", "fw-count", (filterWin.index + 1) + " / " + filterWin.queue.length));
+  const closeBtn = fwEl("button", "fw-close");
+  closeBtn.type = "button";
+  closeBtn.title = "Закрыть (Esc)";
+  closeBtn.appendChild(fwEl("i", "ti-x"));
+  closeBtn.addEventListener("click", fwClose);
+  head.appendChild(closeBtn);
+  panel.appendChild(head);
+
+  const grid = fwEl("div", "fw-grid");
+  panel.appendChild(grid);
+
+  // ----- 1: names (top-left zone) -----
+  const names = fwEl("section", "fw-zone fw-names");
+  names.appendChild(fwEl("span", "fw-num", "1"));
+  names.appendChild(fwEl("div", "fw-zone-title", "Название"));
+
+  const field1 = fwEl("label", "fw-field");
+  field1.appendChild(fwEl("span", "fw-label", "название для мемера"));
+  const display = document.createElement("input");
+  display.type = "text";
+  display.className = "fw-input";
+  display.value = filterWin.displayName;
+  display.placeholder = filterWin.origFilename;
+  display.autocomplete = "off";
+  display.spellcheck = false;
+  field1.appendChild(display);
+  names.appendChild(field1);
+
+  const field2 = fwEl("label", "fw-field");
+  field2.appendChild(fwEl("span", "fw-label", "название файла"));
+  const filename = document.createElement("input");
+  filename.type = "text";
+  filename.className = "fw-input";
+  filename.value = filterWin.filename;
+  filename.autocomplete = "off";
+  filename.spellcheck = false;
+  filename.readOnly = !filterWin.renameFile;
+  field2.appendChild(filename);
+  names.appendChild(field2);
+
+  const checkBtn = fwEl("button", "fw-check");
+  checkBtn.type = "button";
+  const cbx = fwEl("span", "cbx" + (filterWin.renameFile ? " on" : ""));
+  checkBtn.append(cbx, fwEl("span", "", "менять название и у файла"));
+  names.appendChild(checkBtn);
+
+  const note = fwEl("div", "fw-note");
+  names.appendChild(note);
+  grid.appendChild(names);
+
+  // ----- 2: rating (top-right zone) -----
+  const rating = fwEl("section", "fw-zone fw-rating");
+  rating.appendChild(fwEl("span", "fw-num", "2"));
+  rating.appendChild(fwEl("div", "fw-zone-title", "Оценка"));
+  const rateRow = fwEl("div", "rate-row fw-rate");
+  const rateBtns = [];
+  for (let n = 1; n <= 10; n++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "rate-num" + (filterWin.rating === n ? " sel" : "");
+    btn.textContent = String(n);
+    btn.addEventListener("click", () => {
+      fwSetSector(2);
+      fwSetRating(filterWin.rating === n ? 0 : n);
+    });
+    rateBtns.push(btn);
+    rateRow.appendChild(btn);
+  }
+  rating.appendChild(rateRow);
+  grid.appendChild(rating);
+
+  // ----- 4: media (bottom-left zone) -----
+  const media = fwEl("section", "fw-zone fw-media");
+  media.appendChild(fwEl("span", "fw-num", "4"));
+  const holder = fwEl("div", "fw-media-inner");
+  if (f.mediaType === "video") {
+    const v = document.createElement("video");
+    v.src = playUrl(f);
+    v.poster = f.thumbUrl || "";
+    v.controls = true;
+    v.preload = "metadata";
+    v.playsInline = true;
+    v.addEventListener("error", () => {
+      const im = document.createElement("img");
+      im.src = f.thumbUrl || "";
+      im.alt = "";
+      v.replaceWith(im);
+    });
+    holder.appendChild(v);
+  } else if (f.mediaType === "audio") {
+    holder.classList.add("fw-audio");
+    holder.appendChild(fwEl("i", "ti-music"));
+    holder.appendChild(fwEl("div", "fw-audio-name", f.name || f.filename));
+    const a = document.createElement("audio");
+    a.src = f.mediaUrl;
+    a.controls = true;
+    a.preload = "metadata";
+    holder.appendChild(a);
+  } else {
+    const im = document.createElement("img");
+    im.src = f.mediaUrl;
+    im.alt = "";
+    im.draggable = false;
+    holder.appendChild(im);
+  }
+  media.appendChild(holder);
+  grid.appendChild(media);
+
+  // ----- 3: tags (bottom-right zone) -----
+  const tagsZone = fwEl("section", "fw-zone fw-tags");
+  tagsZone.appendChild(fwEl("span", "fw-num", "3"));
+  tagsZone.appendChild(fwEl("div", "fw-zone-title", "Тэги"));
+  const tagSearch = fwEl("div", "fw-tag-search");
+  const tagInput = document.createElement("input");
+  tagInput.type = "text";
+  tagInput.className = "fw-input fw-tag-input";
+  tagInput.placeholder = "поиск или новый тэг";
+  tagInput.autocomplete = "off";
+  tagInput.spellcheck = false;
+  const suggBox = fwEl("div", "suggest-list fw-suggest");
+  suggBox.hidden = true;
+  tagSearch.append(tagInput, suggBox);
+  tagsZone.appendChild(tagSearch);
+  const attached = fwEl("div", "fw-attached");
+  tagsZone.appendChild(attached);
+  tagsZone.appendChild(fwEl("div", "fw-tags-help", "стрелки — из списка · Enter — добавить · клик по тэгу — убрать"));
+  grid.appendChild(tagsZone);
+
+  // ----- footer -----
+  const foot = fwEl("div", "fw-foot");
+  const hint = fwEl("div", "fw-hint", "");
+  foot.appendChild(hint);
+  const actions = fwEl("div", "fw-actions");
+  const saveBtn = fwEl("button", "btn", "Сохранить");
+  saveBtn.type = "button";
+  saveBtn.addEventListener("click", fwSaveClick);
+  const doneBtn = fwEl("button", "btn primary", "Готово");
+  doneBtn.type = "button";
+  doneBtn.addEventListener("click", fwClose);
+  actions.append(saveBtn, doneBtn);
+  foot.appendChild(actions);
+  panel.appendChild(foot);
+
+  filterWin.refs = {
+    panel, display, filename, renameCbx: cbx, rateBtns,
+    tagInput, suggBox, attached, note, hint, media, tagsZone,
+    namesZone: names, ratingZone: rating,
+    zones: { 1: names, 2: rating, 3: tagsZone, 4: media },
+  };
+  filterWin.suggestions = [];
+  filterWin.suggIndex = -1;
+
+  // ----- events -----
+  display.addEventListener("input", () => {
+    filterWin.displayName = display.value;
+    fwNote("");
+    if (filterWin.renameFile) {
+      filterWin.filename = fwFilenameFromDisplay();
+      filename.value = filterWin.filename;
+    }
+  });
+  filename.addEventListener("input", () => {
+    filterWin.filename = filename.value;
+    fwNote("");
+  });
+  checkBtn.addEventListener("click", fwToggleRename);
+  display.addEventListener("focus", () => fwSetSector(1, { keepFocus: true }));
+  filename.addEventListener("focus", () => fwSetSector(1, { keepFocus: true }));
+  display.addEventListener("click", () => fwSetSector(1, { keepFocus: true }));
+  filename.addEventListener("click", () => fwSetSector(1, { keepFocus: true }));
+  tagInput.addEventListener("click", () => fwSetSector(3, { keepFocus: true }));
+  tagInput.addEventListener("input", () => {
+    filterWin.suggIndex = -1;
+    fwFetchSuggest(tagInput.value.trim());
+  });
+  tagInput.addEventListener("focus", () => fwSetSector(3, { keepFocus: true }));
+  tagInput.addEventListener("blur", () => setTimeout(() => {
+    if (filterWin.refs.suggBox && document.activeElement !== filterWin.refs.tagInput) fwHideSuggest();
+  }, 120));
+  for (const [z, n] of [[names, 1], [rating, 2], [tagsZone, 3], [media, 4]]) {
+    z.addEventListener("click", (e) => {
+      if (e.target.closest("input, button, video, audio")) return;
+      fwSetSector(n);
+    });
+  }
+
+  fwRenderAttached();
+  fwHideSuggest();
+  openOverlay(panel);
+  fwSetSector(filterWin.sector, { viaTab: false });
+}
+
+function onFilterKeyDown(e) {
+  if (!filterWin.open) return;
+  const key = e.key;
+  if (key === "Tab") {
+    e.preventDefault();
+    if (!filterWin.item) return;
+    let n = filterWin.sector + (e.shiftKey ? -1 : 1);
+    if (n > 4) n = 1;
+    if (n < 1) n = 4;
+    fwSetSector(n, { viaTab: true });
+    return;
+  }
+  if (key === "Escape") {
+    e.preventDefault();
+    fwClose();
+    return;
+  }
+  if (!filterWin.item) return;
+  const s = filterWin.sector;
+  if (s === 1) {
+    if ((e.ctrlKey || e.metaKey) && isModLetter(e, "r")) {
+      e.preventDefault();
+      fwToggleRename();
+      return;
+    }
+    if (key === "Enter") {
+      e.preventDefault();
+      fwSetSector(2, { viaTab: true });
+      return;
+    }
+    return; // normal typing in the name inputs
+  }
+  if (s === 2) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      const d = ratingDigit(e);
+      if (d > 0) {
+        e.preventDefault();
+        fwSetRating(d);
+        return;
+      }
+    }
+    if (key === "Backspace" || key === "Delete") {
+      e.preventDefault();
+      fwSetRating(0);
+      return;
+    }
+    if (key === "ArrowLeft") {
+      e.preventDefault();
+      fwSetRating(filterWin.rating - 1);
+      return;
+    }
+    if (key === "ArrowRight") {
+      e.preventDefault();
+      fwSetRating(filterWin.rating + 1);
+      return;
+    }
+    return;
+  }
+  if (s === 3) {
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      e.preventDefault();
+      const len = filterWin.suggestions.length;
+      if (len === 0) {
+        fwFetchSuggest(filterWin.refs.tagInput.value.trim());
+        return;
+      }
+      filterWin.suggIndex = key === "ArrowDown"
+        ? (filterWin.suggIndex + 1) % len
+        : (filterWin.suggIndex - 1 + len) % len;
+      fwRenderSuggest();
+      return;
+    }
+    if (key === "Enter") {
+      e.preventDefault();
+      const picked = filterWin.suggIndex >= 0 ? filterWin.suggestions[filterWin.suggIndex] : null;
+      fwAddTag(picked ? picked.name : filterWin.refs.tagInput.value);
+      return;
+    }
+    if (key === "Backspace" && filterWin.refs.tagInput.value === "" && filterWin.tags.length > 0) {
+      e.preventDefault();
+      fwRemoveTag(filterWin.tags[filterWin.tags.length - 1]);
+      return;
+    }
+    return; // normal typing in the tag input
+  }
+  if (s === 4) {
+    if (key === "ArrowLeft" || key === "ArrowUp") {
+      e.preventDefault();
+      fwGo(-1);
+      return;
+    }
+    if (key === "ArrowRight" || key === "ArrowDown") {
+      e.preventDefault();
+      fwGo(1);
+      return;
+    }
+    return;
+  }
+}
+
+async function fwSaveCurrent() {
+  const f = filterWin.item;
+  if (!f) return true;
+  let filename = filterWin.origFilename;
+  if (filterWin.renameFile) {
+    filename = (filterWin.filename || "").trim() || filterWin.origFilename;
+    const ext = fwExt();
+    if (ext && !/\.[^.]+$/.test(filename)) filename += ext;
+    if (filename === "." || filename === ".." || /[\\/:*?"<>|]/.test(filename)) {
+      fwNote("Недопустимое имя файла");
+      return false;
+    }
+  }
+  const requested = filename;
+  try {
+    const updated = await Api.EditFileUnique(f.id, filterWin.displayName.trim(), filename, filterWin.rating, filterWin.tags.slice());
+    filterWin.item = updated;
+    filterWin.queue[filterWin.index] = updated;
+    filterWin.origFilename = updated.filename;
+    filterWin.filename = updated.filename;
+    filterWin.displayName = updated.customName || "";
+    if (filterWin.refs.filename) filterWin.refs.filename.value = updated.filename;
+    if (filterWin.refs.display) filterWin.refs.display.value = filterWin.displayName;
+    fwSetRating(updated.rating || 0);
+    if (filterWin.renameFile && updated.filename !== requested) {
+      fwNote("Имя занято — файл сохранён как " + updated.filename);
+    }
+    return true;
+  } catch (err) {
+    console.error("filter save:", err);
+    fwNote(String(err).replace(/^\w*Error:\s*/, ""));
+    return false;
+  }
+}
+
+async function fwGo(delta) {
+  if (filterWin.busy) return;
+  const next = filterWin.index + delta;
+  if (next < 0 || next >= filterWin.queue.length) return;
+  filterWin.busy = true;
+  try {
+    const ok = await fwSaveCurrent();
+    if (!ok) return;
+    filterWin.index = next;
+    filterWin.sector = 4;
+    await fwLoadCurrent();
+  } finally {
+    filterWin.busy = false;
+  }
+}
+
+async function fwSaveClick() {
+  if (filterWin.busy) return;
+  filterWin.busy = true;
+  try {
+    const had = fwNoteText();
+    const ok = await fwSaveCurrent();
+    if (ok && fwNoteText() === had) fwNote("Сохранено");
+  } finally {
+    filterWin.busy = false;
+  }
+}
+
+function fwNoteText() {
+  const r = filterWin.refs;
+  return r && r.note ? r.note.textContent : "";
+}
+
+async function fwClose() {
+  if (!filterWin.open || filterWin.busy) return;
+  filterWin.busy = true;
+  let ok = true;
+  try {
+    ok = await fwSaveCurrent();
+  } finally {
+    filterWin.busy = false;
+  }
+  if (!ok) return;
+  filterWin.open = false;
+  filterWin.item = null;
+  filterWin.queue = [];
+  filterWin.refs = {};
+  closeOverlay();
+  reload();
+}
+
 // ---------- wiring ----------
 
 function bindUI() {
@@ -1870,9 +2535,14 @@ function bindUI() {
   els.btnClose.addEventListener("click", openExitDialog);
   els.btnTags.addEventListener("click", () => toggleTags());
   els.btnRoots.addEventListener("click", () => openRootsOverlay());
+  els.btnFilter.addEventListener("click", openFilterWindow);
 
   els.overlay.addEventListener("click", (e) => {
-    if (e.target === els.overlay) closeOverlay();
+    if (e.target !== els.overlay) return;
+    // The filter window is closed only on purpose (Esc / Готово / ✕): a
+    // stray click on the dimmed background must not drop unsaved edits.
+    if (filterWin.open) return;
+    closeOverlay();
   });
 
   document.addEventListener("mousedown", (e) => {
@@ -1941,6 +2611,7 @@ async function init() {
   else if (h === "settings") openSettings();
   else if (h === "exit") openExitDialog();
   else if (h === "viewer") openViewer(0);
+  else if (h === "filter") openFilterWindow();
   else if (h === "edit" || h === "editsuggest") {
     const first = state.files[0];
     if (first) {

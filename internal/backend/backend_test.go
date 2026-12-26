@@ -169,3 +169,61 @@ func TestApplyEditRenamesFile(t *testing.T) {
 		t.Errorf("renamed file missing: %v", err)
 	}
 }
+
+// RenameOnDiskUnique appends 1, 2, ... before the extension when the name is taken.
+func TestRenameOnDiskUnique(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "cat.png")
+	for _, p := range []string{old, filepath.Join(dir, "dog.png"), filepath.Join(dir, "dog1.png")} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := RenameOnDiskUnique(old, "dog.png")
+	if err != nil {
+		t.Fatalf("RenameOnDiskUnique: %v", err)
+	}
+	want := filepath.Join(dir, "dog2.png")
+	if got != want {
+		t.Errorf("new path = %q, want %q", got, want)
+	}
+	if _, err := os.Stat(want); err != nil {
+		t.Errorf("dog2.png missing: %v", err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("old file should be gone, err=%v", err)
+	}
+}
+
+// ApplyEditUnique keeps the old dialog strict but auto-names conflicts for the filter window.
+func TestApplyEditUniqueName(t *testing.T) {
+	b := testBackend(t)
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, "orig.png")
+	takenPath := filepath.Join(dir, "taken.png")
+	for _, p := range []string{oldPath, takenPath} {
+		if err := os.WriteFile(p, []byte("data"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := b.DB.CreateFile(db.File{FilePath: oldPath, Filename: "orig.png", FileHash: strings.Repeat("b", 16), MediaType: db.MediaImage, FileSize: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ApplyEdit(id, "", "taken.png", 0, nil); err == nil {
+		t.Fatal("ApplyEdit must still refuse an existing target")
+	}
+	fresh, err := b.ApplyEditUnique(id, "Name", "taken.png", 7, []string{"tag"})
+	if err != nil {
+		t.Fatalf("ApplyEditUnique: %v", err)
+	}
+	if fresh.Filename != "taken1.png" {
+		t.Errorf("Filename = %q, want taken1.png", fresh.Filename)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "taken1.png")); err != nil {
+		t.Errorf("taken1.png missing: %v", err)
+	}
+	if fresh.Rating != 7 {
+		t.Errorf("rating = %d, want 7", fresh.Rating)
+	}
+}
