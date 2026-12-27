@@ -1131,5 +1131,5 @@ button {
 .fw-actions { display: flex; gap: 8px; }
 .fw-actions .btn { padding: 6px 14px; font-size: 13px; }
 
-.filter-panel.fw-empty { align-items: center; }
+.filter-panel.fw-empty { align-items: center; height: auto; }
 .fw-empty-text { padding: 26px 8px; font-size: 16px; font-weight: 600; opacity: 0.8; text-align: center; }
