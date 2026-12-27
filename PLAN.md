@@ -978,3 +978,13 @@ the WebView2 memory-API docs:
   Shift+Tab → back 1/5 display `мем` selected; Esc closed; card-in timing
   cubic-bezier(0.16, 1, 0.3, 1) 0.24 s. go test/vet green; dist and installer
   rebuilt; pushed.
+- 2026-12-27 (owner feedback 6): tag suggestion list did not scroll when
+  arrowing below the visible part. New helper `scrollSuggestIntoView(sel, box)`
+  is called at the end of `fwRenderSuggest` and of the F2 dialog's
+  `renderSuggest`; it adjusts `box.scrollTop` so the `.suggest-item.sel` row is
+  inside the box (the list is rebuilt on every arrow, so the position has to be
+  restored each time). Verified via CDP on .tmp7 (20 tags tag01..tag20, 15
+  suggestions, list 420 px in a 188 px box): 12 × ArrowDown → scrollTop 147,
+  selected #tag12 visible at the bottom; F2 dialog (10 suggestions, 280 px in
+  178 px): 8 × ArrowDown → scrollTop 45, selected #tag08 visible. go test/vet
+  green; dist and installer rebuilt; pushed.

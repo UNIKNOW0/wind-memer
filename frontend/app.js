@@ -751,6 +751,7 @@ function showEditDialog(file, tags) {
       suggestBox.appendChild(b);
     });
     suggestBox.hidden = false;
+    scrollSuggestIntoView(suggestBox.querySelector(".suggest-item.sel"), suggestBox);
   }
 
   function currentToken() {
@@ -2088,6 +2089,15 @@ function fwHideSuggest() {
   filterWin.suggIndex = -1;
 }
 
+// Keep the highlighted suggestion visible inside its scrollable list.
+function scrollSuggestIntoView(sel, box) {
+  if (!sel || !box) return;
+  const br = box.getBoundingClientRect();
+  const sr = sel.getBoundingClientRect();
+  if (sr.top < br.top) box.scrollTop -= br.top - sr.top;
+  else if (sr.bottom > br.bottom) box.scrollTop += sr.bottom - br.bottom;
+}
+
 function fwRenderSuggest() {
   const r = filterWin.refs;
   if (!r || !r.suggBox) return;
@@ -2109,6 +2119,7 @@ function fwRenderSuggest() {
     box.appendChild(b);
   });
   box.hidden = false;
+  scrollSuggestIntoView(box.querySelector(".suggest-item.sel"), box);
 }
 
 function fwFetchSuggest(prefix) {

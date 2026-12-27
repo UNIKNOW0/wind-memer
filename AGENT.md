@@ -375,8 +375,10 @@ corner of their zone; the active zone's number is bigger (30 px).
    `Delete` clears; clicking the selected digit clears it.
 3. `тэги`: search/new-tag input. Typing asks `Api.SuggestTags`; `↑`/`↓` pick a
    suggestion, `Enter` attaches the picked tag or creates the typed one.
-   Attached tags (draft of this window) are listed below in a smaller font; a
-   click or Backspace on an empty input removes one.
+   The suggestion list scrolls with the keyboard, so the highlighted item is
+   always visible (the F2 dialog's tag field does the same). Attached tags
+   (draft of this window) are listed below in a smaller font; a click or
+   Backspace on an empty input removes one.
 4. media switching: `Tab` from the tags sector (sector 3) saves the current
    draft, loads the next queue item and lands in sector 1 with the whole name
    text selected. `Shift+Tab` from sector 1 saves and opens the previous item
