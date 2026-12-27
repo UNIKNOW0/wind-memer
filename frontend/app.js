@@ -1920,10 +1920,10 @@ function fwUpdateHint() {
   if (!r || !r.hint) return;
   const s = filterWin.sector;
   r.hint.textContent =
-    s === 1 ? "Tab → оценка · Ctrl+R — менять название и у файла"
+    s === 1 ? "↑ ↓ — выбрать поле · Ctrl+R — менять название и у файла · Tab → оценка"
     : s === 2 ? "1–9, 0 — оценка · ← → — изменить · Tab → тэги"
-    : s === 3 ? "↑ ↓ — из списка · Enter — добавить тэг · Tab → медиа"
-    : "← → — переключить медиа · Tab → название";
+    : s === 3 ? "↑ ↓ — из списка · Enter — добавить тэг · Tab → следующее медиа"
+    : "← → — переключить медиа";
 }
 
 async function openFilterWindow() {
@@ -1946,12 +1946,13 @@ async function openFilterWindow() {
     return;
   }
   await fwLoadCurrent();
+  // Sector 1 is active and the whole name text is selected.
+  fwSetSector(1, { viaTab: true });
 }
 
 function fwShowEmpty() {
   const panel = fwEl("div", "panel filter-panel fw-empty");
   const head = fwEl("div", "fw-head");
-  head.appendChild(fwEl("div", "fw-head-title", "Фильтрация новых"));
   const closeBtn = fwEl("button", "fw-close");
   closeBtn.type = "button";
   closeBtn.title = "Закрыть (Esc)";
@@ -1979,10 +1980,13 @@ async function fwLoadCurrent() {
   }
   filterWin.item = info.file;
   filterWin.tags = (info.tags || []).slice();
-  filterWin.displayName = info.file.customName || "";
+  // No custom name yet: prefill with the file name (like the F2 dialog), so
+  // the field has text that can be fully selected and overwritten at once.
+  filterWin.displayName = info.file.customName || info.file.filename;
   filterWin.filename = info.file.filename;
   filterWin.origFilename = info.file.filename;
-  filterWin.renameFile = false;
+  // Rename the real file by default: the file name follows the meme name.
+  filterWin.renameFile = true;
   filterWin.rating = info.file.rating || 0;
   filterWin.suggestions = [];
   filterWin.suggIndex = -1;
@@ -2134,7 +2138,6 @@ function fwBuild() {
   if (!animate) panel.style.animation = "none";
 
   const head = fwEl("div", "fw-head");
-  head.appendChild(fwEl("div", "fw-head-title", "Фильтрация новых"));
   head.appendChild(fwEl("div", "fw-count", (filterWin.index + 1) + " / " + filterWin.queue.length));
   const closeBtn = fwEl("button", "fw-close");
   closeBtn.type = "button";
@@ -2145,6 +2148,9 @@ function fwBuild() {
   panel.appendChild(head);
 
   const grid = fwEl("div", "fw-grid");
+  const colLeft = fwEl("div", "fw-col fw-col-left");
+  const colRight = fwEl("div", "fw-col fw-col-right");
+  grid.append(colLeft, colRight);
   panel.appendChild(grid);
 
   // ----- 1: names (top-left zone) -----
@@ -2162,7 +2168,6 @@ function fwBuild() {
   display.autocomplete = "off";
   display.spellcheck = false;
   field1.appendChild(display);
-  names.appendChild(field1);
 
   const field2 = fwEl("label", "fw-field");
   field2.appendChild(fwEl("span", "fw-label", "название файла"));
@@ -2174,7 +2179,9 @@ function fwBuild() {
   filename.spellcheck = false;
   filename.readOnly = !filterWin.renameFile;
   field2.appendChild(filename);
-  names.appendChild(field2);
+  const fieldsRow = fwEl("div", "fw-fields-row");
+  fieldsRow.append(field1, field2);
+  names.appendChild(fieldsRow);
 
   const checkBtn = fwEl("button", "fw-check");
   checkBtn.type = "button";
@@ -2184,12 +2191,13 @@ function fwBuild() {
 
   const note = fwEl("div", "fw-note");
   names.appendChild(note);
-  grid.appendChild(names);
+  colLeft.appendChild(names);
 
   // ----- 2: rating (top-right zone) -----
   const rating = fwEl("section", "fw-zone fw-rating");
   rating.appendChild(fwEl("span", "fw-num", "2"));
-  rating.appendChild(fwEl("div", "fw-zone-title", "Оценка"));
+  const rateLine = fwEl("div", "fw-rate-line");
+  rateLine.appendChild(fwEl("span", "fw-zone-title", "Оценка"));
   const rateRow = fwEl("div", "rate-row fw-rate");
   const rateBtns = [];
   for (let n = 1; n <= 10; n++) {
@@ -2204,8 +2212,9 @@ function fwBuild() {
     rateBtns.push(btn);
     rateRow.appendChild(btn);
   }
-  rating.appendChild(rateRow);
-  grid.appendChild(rating);
+  rateLine.appendChild(rateRow);
+  rating.appendChild(rateLine);
+  colRight.appendChild(rating);
 
   // ----- 4: media (bottom-left zone) -----
   const media = fwEl("section", "fw-zone fw-media");
@@ -2242,12 +2251,12 @@ function fwBuild() {
     holder.appendChild(im);
   }
   media.appendChild(holder);
-  grid.appendChild(media);
+  colLeft.appendChild(media);
 
   // ----- 3: tags (bottom-right zone) -----
   const tagsZone = fwEl("section", "fw-zone fw-tags");
   tagsZone.appendChild(fwEl("span", "fw-num", "3"));
-  tagsZone.appendChild(fwEl("div", "fw-zone-title", "Тэги"));
+  tagsZone.appendChild(fwEl("div", "fw-zone-title fw-tags-title", "Тэги"));
   const tagSearch = fwEl("div", "fw-tag-search");
   const tagInput = document.createElement("input");
   tagInput.type = "text";
@@ -2262,21 +2271,12 @@ function fwBuild() {
   const attached = fwEl("div", "fw-attached");
   tagsZone.appendChild(attached);
   tagsZone.appendChild(fwEl("div", "fw-tags-help", "стрелки — из списка · Enter — добавить · клик по тэгу — убрать"));
-  grid.appendChild(tagsZone);
+  colRight.appendChild(tagsZone);
 
-  // ----- footer -----
+  // ----- footer (a hint only: Esc / ✕ close, changes are saved on switch) -----
   const foot = fwEl("div", "fw-foot");
   const hint = fwEl("div", "fw-hint", "");
   foot.appendChild(hint);
-  const actions = fwEl("div", "fw-actions");
-  const saveBtn = fwEl("button", "btn", "Сохранить");
-  saveBtn.type = "button";
-  saveBtn.addEventListener("click", fwSaveClick);
-  const doneBtn = fwEl("button", "btn primary", "Готово");
-  doneBtn.type = "button";
-  doneBtn.addEventListener("click", fwClose);
-  actions.append(saveBtn, doneBtn);
-  foot.appendChild(actions);
   panel.appendChild(foot);
 
   filterWin.refs = {
@@ -2333,10 +2333,33 @@ function onFilterKeyDown(e) {
   const key = e.key;
   if (key === "Tab") {
     e.preventDefault();
-    if (!filterWin.item) return;
-    let n = filterWin.sector + (e.shiftKey ? -1 : 1);
-    if (n > 4) n = 1;
-    if (n < 1) n = 4;
+    if (!filterWin.item || filterWin.busy) return;
+    const s = filterWin.sector;
+    // Sector 4 is the "switch media" step: Tab out of the tags sector goes
+    // straight to the next media (Shift+Tab from names goes to the previous
+    // one). The switch saves the current draft first. After it we land in
+    // sector 1 with the whole name selected.
+    if (!e.shiftKey && (s === 3 || s === 4)) {
+      if (filterWin.index + 1 >= filterWin.queue.length) {
+        fwNote("Это последнее новое медиа — Esc, чтобы закрыть");
+        return;
+      }
+      fwSetSector(4, { keepFocus: true });
+      fwGo(1);
+      return;
+    }
+    if (e.shiftKey && (s === 1 || s === 4)) {
+      if (filterWin.index - 1 < 0) {
+        fwNote("Это первое новое медиа");
+        return;
+      }
+      fwSetSector(4, { keepFocus: true });
+      fwGo(-1);
+      return;
+    }
+    let n = s + (e.shiftKey ? -1 : 1);
+    if (n > 3) n = 1;
+    if (n < 1) n = 3;
     fwSetSector(n, { viaTab: true });
     return;
   }
@@ -2351,6 +2374,19 @@ function onFilterKeyDown(e) {
     if ((e.ctrlKey || e.metaKey) && isModLetter(e, "r")) {
       e.preventDefault();
       fwToggleRename();
+      return;
+    }
+    // Up / Down move between the two name fields and select all their text.
+    if (key === "ArrowDown" && document.activeElement === filterWin.refs.display) {
+      e.preventDefault();
+      filterWin.refs.filename.focus();
+      filterWin.refs.filename.select();
+      return;
+    }
+    if (key === "ArrowUp" && document.activeElement === filterWin.refs.filename) {
+      e.preventDefault();
+      filterWin.refs.display.focus();
+      filterWin.refs.display.select();
       return;
     }
     if (key === "Enter") {
@@ -2468,32 +2504,24 @@ async function fwGo(delta) {
   const next = filterWin.index + delta;
   if (next < 0 || next >= filterWin.queue.length) return;
   filterWin.busy = true;
+  let ok = false;
   try {
-    const ok = await fwSaveCurrent();
-    if (!ok) return;
-    filterWin.index = next;
-    filterWin.sector = 4;
-    await fwLoadCurrent();
+    ok = await fwSaveCurrent();
+    if (ok) {
+      filterWin.index = next;
+      await fwLoadCurrent();
+    }
   } finally {
     filterWin.busy = false;
   }
-}
-
-async function fwSaveClick() {
-  if (filterWin.busy) return;
-  filterWin.busy = true;
-  try {
-    const had = fwNoteText();
-    const ok = await fwSaveCurrent();
-    if (ok && fwNoteText() === had) fwNote("Сохранено");
-  } finally {
-    filterWin.busy = false;
+  if (ok) {
+    // After a switch we are in sector 1 with the whole name text selected.
+    fwSetSector(1, { viaTab: true });
+  } else if (filterWin.item) {
+    // Save failed (for example a bad file name): back to the names sector
+    // with the error note visible.
+    fwSetSector(1, { viaTab: false });
   }
-}
-
-function fwNoteText() {
-  const r = filterWin.refs;
-  return r && r.note ? r.note.textContent : "";
 }
 
 async function fwClose() {

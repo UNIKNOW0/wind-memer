@@ -953,3 +953,28 @@ the WebView2 memory-API docs:
   taken2.png with note, Esc closed and reloaded, digit in focused search not
   prevented (typed into the query). Docs and the help tab updated; dist and
   installer rebuilt.
+- 2026-12-27 (owner feedback 5, filter window polish): head has no title text
+  — only the centered `N / total` counter and the ✕ at the right. Layout
+  rebuilt into two independent flex columns: left = names (compact, two fields
+  in one row) + media preview (fills), right = rating (one line: sector
+  number, the word `Оценка` and digits 1–10 beside it) + tags (fills). Sector
+  numbers grey 20 px, active 30 px; the tags title is shifted right of number
+  3 (no overlap). Rename checkbox is ON by default; filename input is
+  editable; when there is no custom display name the display field is
+  prefilled with the filename so its text is fully selected (initial open and
+  after every switch); ↑/↓ in sector 1 move between display name and filename
+  and select all text. Tab order: 1 → 2 → 3 → switch to next media → back to
+  sector 1 with the name fully selected; Shift+Tab from sector 1 goes to the
+  previous media. Every switch saves all fields via EditFileUnique (verified:
+  display `мем`, filename мем.png, rating 7, tag `тест` persisted after Tab).
+  The save/done buttons were removed; Esc / ✕ save and close. Grid card entry
+  animation is now 0.24 s cubic-bezier(0.16, 1, 0.3, 1) with opacity fade
+  (was 0.1 s ease). fwGo failure returns to sector 1 (error note);
+  end-of-queue shows a note. Verified via CDP on .tmp6 (5 png): active display
+  two.png selected [0,7,7], cbx on, fn readOnly false, ArrowDown focused
+  filename selected [0,7,7], typed display `мем` → fn `мем.png`, Tab →
+  rating digit 7, Tab → tags, Enter tag, Tab → count 2/5, zone names active
+  with three.png selected [0,9,9], DB row updated (мем.png, 7, tag тест);
+  Shift+Tab → back 1/5 display `мем` selected; Esc closed; card-in timing
+  cubic-bezier(0.16, 1, 0.3, 1) 0.24 s. go test/vet green; dist and installer
+  rebuilt; pushed.

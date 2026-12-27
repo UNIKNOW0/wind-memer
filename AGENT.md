@@ -348,39 +348,50 @@ restart.
 
 ### 7.8 Filter window (new media)
 
-The funnel button right of the folder button opens the `Фильтрация новых`
-overlay. It walks `Api.FilterQueue`: files with rating 0, no tags and no custom
-display name (new and not filtered yet), newest first. The header shows
-`N / total`.
+The funnel button right of the folder button opens the filter overlay. There is
+no title: the top row has only a centered `N / total` counter and the ✕ button
+at the right. It walks `Api.FilterQueue`: files with rating 0, no tags and no
+custom display name (new and not filtered yet), newest first. There are no
+save/done buttons in the footer — only a hint line.
 
-Layout (owner's mockup): four zones, each with a quiet grey sector number in
-its inner corner; the active zone's number is bigger and clearer.
+Layout: two independent columns. Left: `название` zone (top, compact) + media
+preview (bottom, fills the rest). Right: `оценка` zone (top, compact — the
+sector number, the word `Оценка` and the digits 1–10 in ONE line) + `тэги`
+zone (bottom, fills the rest). Quiet grey sector numbers sit in the inner
+corner of their zone; the active zone's number is bigger (30 px).
 
-1. `название` (top-left): `название для мемера` (display name), `название
-   файла` (real filename), and the checkbox `менять название и у файла`.
-   The filename field is read-only until the checkbox is on; then typing the
-   display name mirrors `<display>.<original ext>` into the filename (it stays
-   editable directly too). `Ctrl+R` toggles the checkbox from the keyboard. On
-   save the backend renames the file; when the target name is taken by another
-   file, `1`, `2`, ... is appended to the base name before the extension
-   (`ApplyEditUnique`/`RenameOnDiskUnique`) and the used name is shown in the
-   note. The old F2 dialog still refuses taken names.
-2. `оценка` (top-right): digits 1–10; click, type `1`–`9`/`0`, or `←`/`→` to
-   change; `Backspace`/`Delete` clears. Clicking the selected digit clears it.
-3. `тэги` (bottom-right): search/new-tag input on top. Typing asks
-   `Api.SuggestTags`; `↑`/`↓` pick a suggestion, `Enter` attaches the picked
-   tag or creates the typed one. Attached tags (the draft of this window) are
-   listed below in a smaller font; a click or Backspace on an empty input
-   removes one. Tags are saved together with the media on switch / close /
-   `Сохранить`.
-4. `медиа` (bottom-left, red in the mockup): preview of the current media
-   (img/video/audio); `←`/`→` switch to the previous/next queue item (the
-   current edits are saved first).
+1. `название`: two fields in one row — `название для мемера` (display name)
+   and `название файла` (real filename). When there is no custom name the
+   display field is prefilled with the file name (same as the F2 dialog), so
+   the text can be selected and overwritten at once. The checkbox `менять
+   название и у файла` is ON by default: typing the display name mirrors
+   `<display>.<original ext>` into the filename (the filename stays editable
+   too). `Ctrl+R` toggles the checkbox; `↑`/`↓` move between the two name
+   fields and select all their text. On save the backend renames the file; a
+   taken name gets `1`, `2`, ... before the extension
+   (`ApplyEditUnique`/`RenameOnDiskUnique`), shown in the note. The F2 dialog
+   still refuses taken names.
+2. `оценка`: digits 1–10; click, type `1`–`9`/`0`, or `←`/`→`; `Backspace`/
+   `Delete` clears; clicking the selected digit clears it.
+3. `тэги`: search/new-tag input. Typing asks `Api.SuggestTags`; `↑`/`↓` pick a
+   suggestion, `Enter` attaches the picked tag or creates the typed one.
+   Attached tags (draft of this window) are listed below in a smaller font; a
+   click or Backspace on an empty input removes one.
+4. media switching: `Tab` from the tags sector (sector 3) saves the current
+   draft, loads the next queue item and lands in sector 1 with the whole name
+   text selected. `Shift+Tab` from sector 1 saves and opens the previous item
+   the same way. At the last/first item a note says there is no next/previous
+   new media. Sector 4 (the media zone) can still be reached transiently; in
+   it `←`/`→` also switch items.
 
-`Tab` / `Shift+Tab` cycle the sectors 1 → 2 → 3 → 4 → 1. `Esc`, ✕ or `Готово`
-saves the current media and closes; `Сохранить` saves without closing. In the
-main window `1`–`9`/`0` rating keys do NOT fire while the search box is
-focused: digits there are part of the search query.
+`Esc` or ✕ saves the current media and closes. Every switch saves all changed
+fields (display name, filename, rating, tags). In the main window `1`–`9`/`0`
+rating keys do NOT fire while the search box is focused: digits there are part
+of the search query.
+
+Grid cards that appear after a search/sort/reload use the `card-in` animation:
+50 px from below with an opacity fade, 0.24 s
+`cubic-bezier(0.16, 1, 0.3, 1)`.
 
 ## 8. Search and filtering
 
